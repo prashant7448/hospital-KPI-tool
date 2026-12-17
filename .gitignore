@@ -1,5 +1,0 @@
-.venv/
-__pycache__/
-*.pyc
-config/users.yaml
-.streamlit/secrets.toml
