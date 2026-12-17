@@ -1,59 +1,81 @@
 import json
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 import pandas as pd, plotly.express as px, streamlit as st
 from unikpi.engine import Workspace
 from unikpi.connectors import build_sql_url, ManualConnector
 from unikpi.export import to_excel
+from unikpi.auth import require_login, allowed_pages, dept_ok
+from unikpi.ui import CSS, LOGO, NAV_ICONS, kpi_cards_html, stats_html, attention_html, status_of
 
 st.set_page_config(page_title="UniKPI - Universal KPI Connector", page_icon="📊", layout="wide")
+st.markdown(CSS, unsafe_allow_html=True)
 if "ws" not in st.session_state: st.session_state.ws = Workspace()
 ws: Workspace = st.session_state.ws
+user = require_login()
 
-st.sidebar.title("📊 UniKPI")
-st.sidebar.caption("Kisi bhi database / file se NABH KPI dashboard")
-page = st.sidebar.radio("Menu", ["Dashboard", "Connections", "KPI Mapping", "Manual Entry", "KPI Catalog"])
-if st.sidebar.button("🔄 Config reload"): ws.reload(); st.rerun()
-st.sidebar.markdown(f"**{len(ws.mappings)} / {len(ws.catalog)}** KPIs mapped")
+st.sidebar.markdown(LOGO, unsafe_allow_html=True)
+page = st.sidebar.radio("Menu", allowed_pages(user), format_func=lambda p: f"{NAV_ICONS.get(p, '•')}   {p}", label_visibility="collapsed")
+st.sidebar.markdown(f'<div class="sbmap"><b>{len(ws.mappings)} / {len(ws.catalog)}</b> KPIs mapped</div>', unsafe_allow_html=True)
+if st.sidebar.button("🔄 Config reload", width="stretch"): ws.reload(); st.rerun()
+if user:
+    st.sidebar.markdown(f'<div class="sbuser"><b>{user.get("name", user["username"])}</b><br>{user["role"].title()}</div>', unsafe_allow_html=True)
+    if st.sidebar.button("Logout", width="stretch"):
+        st.session_state.pop("auth_user", None); st.rerun()
 
 # ------------------------------------------------------------------ Dashboard
 if page == "Dashboard":
-    st.title("KPI Dashboard")
+    now = datetime.now()
+    st.markdown(f'<div class="ph"><div><h1>KPI Dashboard</h1><div class="sub">NABH indicators</div></div><div class="rf"><span></span>Last refreshed {now:%d %b, %H:%M}</div></div>', unsafe_allow_html=True)
     c1, c2, c3 = st.columns([2, 2, 3])
     dr = c1.date_input("Date range", (date.today().replace(day=1) - timedelta(days=180), date.today()))
     eds = sorted({k["edition"] for k in ws.catalog.values()})
     ed = c2.multiselect("Edition", eds, default=eds)
-    deps = sorted({k["department"] for k in ws.catalog.values() if k["edition"] in ed})
+    deps = sorted({k["department"] for k in ws.catalog.values() if k["edition"] in ed and dept_ok(user, k["department"])})
     dp = c3.multiselect("Department", deps, default=deps)
-    ids = [i for i, m in ws.mappings.items() if i in ws.catalog and ws.catalog[i]["edition"] in ed and ws.catalog[i]["department"] in dp]
+    ids = [i for i, m in ws.mappings.items() if i in ws.catalog and ws.catalog[i]["edition"] in ed and ws.catalog[i]["department"] in dp and dept_ok(user, ws.catalog[i]["department"])]
     if len(dr) != 2: st.stop()
     if not ids: st.info("Koi mapped KPI nahi mila. 'KPI Mapping' page par KPI ko source se jodein."); st.stop()
     with st.spinner("KPIs compute ho rahe hain..."):
         df = ws.compute_range(ids, dr[0], dr[1])
     errs = df[df.status == "error"].drop_duplicates("kpi_id")
-    if len(errs): st.warning(f"{len(errs)} KPI mein error hai: " + ", ".join(errs.kpi_id) + " (neeche 'Errors' dekhein)")
     ok = df[df.status == "ok"]
     last_period = ok.period.max() if not ok.empty else None
-    st.subheader(f"Latest month: {last_period}" if last_period else "Koi data nahi")
-    cards = ok[ok.period == last_period]
-    cols = st.columns(4)
-    for n, (_, r) in enumerate(cards.iterrows()):
-        prev = ok[(ok.kpi_id == r.kpi_id) & (ok.period < last_period)].sort_values("period")
-        delta = None if prev.empty else f"{r.value - prev.iloc[-1].value:+.1f}"
-        with cols[n % 4].container(border=True):
-            st.metric(f"{r.kpi_id} · {r['name'][:48]}", f"{r.value:,.1f}", delta, help=f"{r.numerator:g} / {r.denominator if pd.notna(r.denominator) else '-'} · {r.unit}")
-            if pd.notna(r.target): st.caption(("✅" if r.value >= r.target else "⚠️") + f" Target {r.target:g}")
-    st.divider(); st.subheader("Trends")
-    gcols = st.columns(2)
-    for n, kid in enumerate(ok.kpi_id.unique()):
-        d = ok[ok.kpi_id == kid]
-        fig = px.line(d, x="period", y="value", markers=True, title=f"{kid} · {d.iloc[0]['name'][:55]}")
-        fig.update_layout(height=280, margin=dict(l=10, r=10, t=40, b=10), yaxis_title=d.iloc[0].unit, xaxis_title=None)
-        if pd.notna(d.iloc[0].target): fig.add_hline(y=d.iloc[0].target, line_dash="dash", annotation_text="target")
-        gcols[n % 2].plotly_chart(fig, width="stretch")
-    st.subheader("Data table")
-    st.dataframe(df[["kpi_id", "name", "department", "period", "numerator", "denominator", "value", "unit", "status"]], width="stretch", hide_index=True)
-    st.download_button("⬇️ Excel report download", to_excel(df), f"KPI_Report_{date.today()}.xlsx",
-                       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    rows, attention = [], []
+    for kid in ok.kpi_id.unique():
+        d = ok[ok.kpi_id == kid].sort_values("period")
+        if d.iloc[-1].period != last_period: continue
+        r = d.iloc[-1]; m = ws.mappings.get(kid) or {}
+        lower = m.get("higher_is_better") is False
+        tgt = None if pd.isna(r.target) else float(r.target)
+        delta = float(r.value - d.iloc[-2].value) if len(d) > 1 else None
+        rows.append(dict(kpi_id=kid, name=r["name"], value=float(r.value), numerator=r.numerator, denominator=r.denominator, unit=r.unit, target=tgt, delta=delta, series=[float(x) for x in d.value], lower_better=lower))
+        cls, _ = status_of(r.value, tgt, lower)
+        if cls == "warn": attention.append((kid, r["name"], f"{r.value:.1f} / target {tgt:g}", "warn", abs(tgt - r.value) / (tgt or 1)))
+    for _, e in errs.iterrows(): attention.append((e.kpi_id, e["name"], "Data error: query check karein", "bad", 9))
+    attention.sort(key=lambda t: -t[4])
+    n_on = sum(1 for r in rows if status_of(r["value"], r["target"], r["lower_better"])[0] == "good")
+    n_below = sum(1 for r in rows if status_of(r["value"], r["target"], r["lower_better"])[0] == "warn")
+    st.markdown(stats_html([(f"{len(ws.mappings)} / {len(ws.catalog)}", "KPIs mapped", "#2563eb"), (n_on, "On target", "#16803c"), (n_below, "Below target", "#b45309"), (len(errs), "Data errors", "#c0262d" if len(errs) else "#5b6b84")]), unsafe_allow_html=True)
+    if rows: st.markdown(kpi_cards_html(rows), unsafe_allow_html=True)
+    else: st.info("Is date range mein koi data nahi mila.")
+    left, right = st.columns([1.7, 1])
+    with left:
+        st.markdown('<div class="panel" style="padding-bottom:4px"><h3>Trend</h3><div class="mu">Monthly value (KPI chuniye)</div></div>', unsafe_allow_html=True)
+        tg = {r['kpi_id'] for r in rows if r['target'] is not None}
+        opts = sorted(ok.kpi_id.unique(), key=lambda i: (i not in tg, i))
+        pick = st.multiselect("KPIs in chart", opts, default=opts[:3], format_func=lambda i: f"{i} · {ws.catalog[i]['name'][:40]}", label_visibility="collapsed")
+        if pick:
+            fig = px.line(ok[ok.kpi_id.isin(pick)], x="period", y="value", color="name", markers=True, color_discrete_sequence=["#2563eb", "#16803c", "#b45309", "#7c3aed", "#0891b2", "#c0262d"])
+            fig.update_traces(line=dict(width=2.6), marker=dict(size=7, line=dict(width=2, color="#fff")), hovertemplate="%{y:.1f}<extra>%{fullData.name}</extra>")
+            fig.update_layout(height=360, margin=dict(l=8, r=8, t=10, b=8), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="#fff", hovermode="x unified",
+                              legend=dict(orientation="h", y=1.12, x=0, title=None), xaxis=dict(title=None, showgrid=False), yaxis=dict(title=None, gridcolor="#e6ebf3"),
+                              font=dict(family="Inter, Segoe UI, sans-serif", color="#10243e"))
+            st.plotly_chart(fig, width="stretch")
+    with right:
+        st.markdown(attention_html([a[:4] for a in attention[:6]]), unsafe_allow_html=True)
+    with st.expander("Data table"):
+        st.dataframe(df[["kpi_id", "name", "department", "period", "numerator", "denominator", "value", "unit", "status"]], width="stretch", hide_index=True)
+    st.download_button("⬇  Export Excel report", to_excel(df), f"KPI_Report_{date.today()}.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", type="primary")
     if len(errs):
         with st.expander("Errors"):
             for _, r in errs.iterrows(): st.code(f"{r.kpi_id}: {r.error}")
@@ -167,7 +189,7 @@ elif page == "Manual Entry":
 # ------------------------------------------------------------------ Catalog
 else:
     st.title("NABH KPI Catalog")
-    df = pd.DataFrame(ws.catalog.values())
+    df = pd.DataFrame([k for k in ws.catalog.values() if dept_ok(user, k["department"])])
     df["mapped"] = df.id.isin(ws.mappings)
     q = st.text_input("Search")
     if q: df = df[df.apply(lambda r: q.lower() in " ".join(map(str, r.values)).lower(), axis=1)]

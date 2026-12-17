@@ -1,15 +1,16 @@
-hims_demo:
+# Har connection ka ek naam. Naye source ke liye app ke "Connections" page se add karein ya yahan likhein.
+# Password ko file mein likhne ki jagah ${ENV_VAR} use karein.
+hims_demo:                      # Hospital HIMS database (demo: SQLite)
   kind: sql
   url: sqlite:///data/hospital.db
-hygiene_csv:
+  # SQL Server ka example:
+  # url: mssql+pyodbc://user:${DB_PASSWORD}@SERVER/HIMS_DB?driver=ODBC+Driver+17+for+SQL+Server&TrustServerCertificate=yes
+hygiene_csv:                    # CSV file
   kind: file
   path: data/hand_hygiene_audit.csv
-it_excel:
+it_excel:                       # Excel file
   kind: file
   path: data/it_tickets.xlsx
-manual:
+manual:                         # Audit / manual entry (jo data system mein nahi hai)
   kind: manual
   path: data/manual_entries.csv
-appointments:
-  kind: file
-  path: DOWNLOAD

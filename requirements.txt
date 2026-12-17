@@ -6,7 +6,3 @@ duckdb
 openpyxl
 pyyaml
 requests
-                # SQL Server ke liye (ODBC Driver 17/18 alag se install karna padta hai)
-# pymysql       # MySQL ke liye
-# psycopg2-binary   # PostgreSQL ke liye
-# oracledb      # Oracle ke liye

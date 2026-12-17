@@ -1,56 +1,55 @@
+# KPI ID -> kaunsa source, aur numerator/denominator ka SQL.  :start aur :end date range bharte hain.
+# Value = numerator / denominator * multiplier   (denominator na ho to sirf numerator = count/sum)
 DHS-01:
   source: hims_demo
-  numerator: SELECT COUNT(*) FROM opd_visits WHERE booking_mode='DIGITAL' AND visit_date BETWEEN :start AND :end
-  denominator: SELECT COUNT(*) FROM opd_visits WHERE visit_date BETWEEN :start AND :end
+  numerator: "SELECT COUNT(*) FROM opd_visits WHERE booking_mode='DIGITAL' AND visit_date BETWEEN :start AND :end"
+  denominator: "SELECT COUNT(*) FROM opd_visits WHERE visit_date BETWEEN :start AND :end"
   target: 60
 DHS-02:
   source: hims_demo
-  multiplier: 1.0
-  numerator: SELECT COUNT(*) FROM abha_accounts WHERE created_date BETWEEN :start AND :end
+  numerator: "SELECT COUNT(*) FROM abha_accounts WHERE created_date BETWEEN :start AND :end"
 DHS-03:
   source: hims_demo
-  numerator: SELECT COUNT(*) FROM opd_visits WHERE digital_rx=1 AND visit_date BETWEEN :start AND :end
-  denominator: SELECT COUNT(*) FROM opd_visits WHERE visit_date BETWEEN :start AND :end
+  numerator: "SELECT COUNT(*) FROM opd_visits WHERE digital_rx=1 AND visit_date BETWEEN :start AND :end"
+  denominator: "SELECT COUNT(*) FROM opd_visits WHERE visit_date BETWEEN :start AND :end"
   target: 90
 DHS-05:
   source: hims_demo
-  numerator: SELECT COUNT(*) FROM ipd_discharges WHERE feedback_digital=1 AND discharge_date BETWEEN :start AND :end
-  denominator: SELECT COUNT(*) FROM ipd_discharges WHERE discharge_date BETWEEN :start AND :end
+  numerator: "SELECT COUNT(*) FROM ipd_discharges WHERE feedback_digital=1 AND discharge_date BETWEEN :start AND :end"
+  denominator: "SELECT COUNT(*) FROM ipd_discharges WHERE discharge_date BETWEEN :start AND :end"
 DHS-06:
   source: hims_demo
-  numerator: SELECT COUNT(*) FROM opd_visits WHERE feedback_digital=1 AND visit_date BETWEEN :start AND :end
-  denominator: SELECT COUNT(*) FROM opd_visits WHERE visit_date BETWEEN :start AND :end
+  numerator: "SELECT COUNT(*) FROM opd_visits WHERE feedback_digital=1 AND visit_date BETWEEN :start AND :end"
+  denominator: "SELECT COUNT(*) FROM opd_visits WHERE visit_date BETWEEN :start AND :end"
 DHS-07:
   source: hims_demo
-  numerator: SELECT COUNT(*) FROM ipd_discharges WHERE digital_bill=1 AND discharge_date BETWEEN :start AND :end
-  denominator: SELECT COUNT(*) FROM ipd_discharges WHERE discharge_date BETWEEN :start AND :end
+  numerator: "SELECT COUNT(*) FROM ipd_discharges WHERE digital_bill=1 AND discharge_date BETWEEN :start AND :end"
+  denominator: "SELECT COUNT(*) FROM ipd_discharges WHERE discharge_date BETWEEN :start AND :end"
   target: 100
 DHS-08:
   source: hims_demo
-  numerator: SELECT COUNT(*) FROM ipd_discharges WHERE digital_summary=1 AND discharge_date BETWEEN :start AND :end
-  denominator: SELECT COUNT(*) FROM ipd_discharges WHERE discharge_date BETWEEN :start AND :end
-DHS-11:
+  numerator: "SELECT COUNT(*) FROM ipd_discharges WHERE digital_summary=1 AND discharge_date BETWEEN :start AND :end"
+  denominator: "SELECT COUNT(*) FROM ipd_discharges WHERE discharge_date BETWEEN :start AND :end"
+DHS-11:                          # Excel source
   source: it_excel
-  numerator: SELECT SUM(within_sla) FROM it_tickets WHERE ticket_date BETWEEN CAST(:start AS DATE) AND CAST(:end AS DATE)
-  denominator: SELECT COUNT(*) FROM it_tickets WHERE ticket_date BETWEEN CAST(:start AS DATE) AND CAST(:end AS DATE)
-HOS-17:
+  numerator: "SELECT SUM(within_sla) FROM it_tickets WHERE ticket_date BETWEEN CAST(:start AS DATE) AND CAST(:end AS DATE)"
+  denominator: "SELECT COUNT(*) FROM it_tickets WHERE ticket_date BETWEEN CAST(:start AS DATE) AND CAST(:end AS DATE)"
+HOS-17:                          # CSV source
   source: hygiene_csv
-  numerator: SELECT SUM(actions_performed) FROM hand_hygiene_audit WHERE audit_date BETWEEN CAST(:start AS DATE) AND CAST(:end
-    AS DATE)
-  denominator: SELECT SUM(opportunities) FROM hand_hygiene_audit WHERE audit_date BETWEEN CAST(:start AS DATE) AND CAST(:end
-    AS DATE)
+  numerator: "SELECT SUM(actions_performed) FROM hand_hygiene_audit WHERE audit_date BETWEEN CAST(:start AS DATE) AND CAST(:end AS DATE)"
+  denominator: "SELECT SUM(opportunities) FROM hand_hygiene_audit WHERE audit_date BETWEEN CAST(:start AS DATE) AND CAST(:end AS DATE)"
   target: 90
-HOS-04:
+HOS-04:                          # Manual entry
   source: manual
 HOS-24:
   source: hims_demo
-  numerator: SELECT SUM(discharge_minutes) FROM ipd_discharges WHERE discharge_date BETWEEN :start AND :end
-  denominator: SELECT COUNT(*) FROM ipd_discharges WHERE discharge_date BETWEEN :start AND :end
+  numerator: "SELECT SUM(discharge_minutes) FROM ipd_discharges WHERE discharge_date BETWEEN :start AND :end"
+  denominator: "SELECT COUNT(*) FROM ipd_discharges WHERE discharge_date BETWEEN :start AND :end"
 HOS-28:
   source: hims_demo
-  numerator: SELECT COUNT(*) FROM incidents WHERE inc_type='FALL' AND inc_date BETWEEN :start AND :end
-  denominator: SELECT SUM(inpatient_days) FROM ipd_discharges WHERE discharge_date BETWEEN :start AND :end
+  numerator: "SELECT COUNT(*) FROM incidents WHERE inc_type='FALL' AND inc_date BETWEEN :start AND :end"
+  denominator: "SELECT SUM(inpatient_days) FROM ipd_discharges WHERE discharge_date BETWEEN :start AND :end"
 HOS-29:
   source: hims_demo
-  numerator: SELECT COUNT(*) FROM incidents WHERE inc_type='NEAR_MISS' AND inc_date BETWEEN :start AND :end
-  denominator: SELECT COUNT(*) FROM incidents WHERE inc_date BETWEEN :start AND :end
+  numerator: "SELECT COUNT(*) FROM incidents WHERE inc_type='NEAR_MISS' AND inc_date BETWEEN :start AND :end"
+  denominator: "SELECT COUNT(*) FROM incidents WHERE inc_date BETWEEN :start AND :end"
